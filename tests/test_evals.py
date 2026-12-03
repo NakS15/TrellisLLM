@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
@@ -236,3 +237,64 @@ async def test_judge_respects_provider_retry_after(
         )
         await judge.request(request, route)
     sleeper.assert_awaited_once_with(120)
+
+
+def test_eval_submission_wakes_worker(proxy: TestClient) -> None:
+    proxy.app.state.eval_jobs.enqueue = AsyncMock()
+    worker = MagicMock()
+    proxy.app.state.eval_worker = worker
+    response = proxy.post(
+        "/v1/evals/run",
+        json={
+            "samples": [{"id": "1", "question": "Hello?", "answer": "Hi"}],
+            "metrics": ["answer_relevance"],
+        },
+    )
+    assert response.status_code == 202
+    worker.notify.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_idle_worker_waits_for_notification_instead_of_polling(
+    settings: Settings,
+) -> None:
+    claims = 0
+    claimed = asyncio.Event()
+
+    class Result:
+        def mappings(self) -> Result:
+            return self
+
+        def one_or_none(self) -> None:
+            return None
+
+    async def execute(*_: object, **__: object) -> Result:
+        nonlocal claims
+        claims += 1
+        claimed.set()
+        return Result()
+
+    conn = MagicMock()
+    conn.execute = AsyncMock(side_effect=execute)
+
+    @asynccontextmanager
+    async def connection():  # type: ignore[no-untyped-def]
+        yield conn
+
+    jobs = MagicMock()
+    jobs.ensure_schema = AsyncMock()
+    jobs.engine.begin.side_effect = connection
+    store = MagicMock()
+    store.ensure_schema = AsyncMock()
+    worker = EvalWorker(jobs, store, settings, MagicMock(), MagicMock())
+    worker.start()
+    try:
+        await asyncio.wait_for(claimed.wait(), timeout=2)
+        await asyncio.sleep(0.2)
+        assert claims == 1
+        claimed.clear()
+        worker.notify()
+        await asyncio.wait_for(claimed.wait(), timeout=0.5)
+        assert claims == 2
+    finally:
+        await worker.close()

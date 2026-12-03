@@ -71,8 +71,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 else Redis.from_url(settings.redis_url)
             )
             app.state.redis = redis
+            # Pre-ping replaces pooled connections closed while serverless Postgres slept.
             engine = create_async_engine(
-                settings.database_url, pool_size=settings.database_pool_size
+                settings.database_url, pool_size=settings.database_pool_size, pool_pre_ping=True
             )
             app.state.semantic_cache = SemanticCache(engine, settings)
             app.state.eval_store = EvalStore(engine)

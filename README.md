@@ -74,6 +74,20 @@ access on startup. Readiness does not probe provider availability or verify prov
 checks do not guarantee that an insert will succeed (for example, when storage is full).
 Keep HTTP request logs free of authorization headers and request bodies.
 
+On platforms that health-check continuously against a serverless database (for example Render
+with Neon), use `/healthz` as the platform health check: `/readyz` queries PostgreSQL and would keep
+the database from scaling to zero. Check `/readyz` manually after each deploy. The engine pre-pings
+pooled connections so the first query after the database sleeps reconnects instead of failing.
+
+### Keeping a free-tier host awake
+
+[keep-alive.yml](.github/workflows/keep-alive.yml) pings `/healthz` every 10 minutes so Render's
+free tier does not sleep. Set the repository variable `GATEWAY_URL` (Settings → Secrets and
+variables → Actions → Variables) to the API URL, then run the workflow once manually. GitHub may
+delay scheduled runs, so the service can still occasionally sleep, and GitHub disables schedules in
+public repositories after 60 days without repository activity. An always-on free instance uses
+almost all of Render's monthly free instance hours.
+
 The request body limit defaults to 1 MiB (`MAX_REQUEST_BODY_BYTES`, maximum 10 MiB) and applies
 to chunked requests too. Configure ingress timeouts and limits as an additional defense. The tenant
 limiter is shared by chat and eval requests. There is **no shared upstream-provider RPM cap**;
@@ -115,7 +129,10 @@ a queued `run_id` after persisting the sanitized samples. Poll `GET /v1/evals/ru
 the same tenant credentials for queued, running, completed, or failed status and partial results.
 Polling shares the tenant rate limit with chat and submissions.
 
-The worker checkpoints each completed sample and uses a database lease to resume interrupted jobs.
+Submitting a job starts the worker immediately. When idle, it checks the database only every
+`EVAL_WORKER_IDLE_POLL_SECONDS` (an hour by default) and at startup, so a serverless database can
+scale to zero. The worker checkpoints each completed sample and uses a database lease to resume
+interrupted jobs.
 A clean shutdown releases the lease; after an abrupt crash, recovery can take about a minute. Provider
 calls are **at least once**: interruption can repeat an in-flight call. Retrying a submission creates
 a separate job; there is no submission idempotency key. Large batches can take minutes. The judge

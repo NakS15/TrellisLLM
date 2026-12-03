@@ -1,0 +1,30 @@
+name: Keep API awake
+
+# Render's free tier sleeps after about 15 minutes without traffic. This pings
+# /healthz, which does not touch PostgreSQL or Redis, so Neon can still scale to zero.
+# Set the GATEWAY_URL repository variable, e.g. https://trellisllm.onrender.com.
+on:
+  schedule:
+    # Every 10 minutes, offset from the top of the hour when GitHub delays runs most.
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping /healthz
+        env:
+          GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+        run: |
+          if [ -z "$GATEWAY_URL" ]; then
+            echo "::warning::Set the GATEWAY_URL repository variable to enable keep-alive."
+            exit 0
+          fi
+          curl --fail --silent --show-error --output /dev/null \
+            --max-time 120 --retry 3 --retry-delay 15 --retry-all-errors \
+            --write-out "HTTP %{http_code} in %{time_total}s\n" \
+            "${GATEWAY_URL%/}/healthz"

@@ -136,6 +136,9 @@ async def run_eval(body: EvalRunRequest, request: Request) -> EvalRunSummary:
     )
     jobs: EvalJobs = request.app.state.eval_jobs
     await jobs.enqueue(tenant, key, payload, summary)
+    worker = getattr(request.app.state, "eval_worker", None)
+    if worker is not None:
+        worker.notify()
     return summary
 
 

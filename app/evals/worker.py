@@ -102,6 +102,10 @@ class EvalWorker:
         self.task: asyncio.Task[None] | None = None
         self.healthy = False
         self.owner = uuid.uuid4().hex
+        self._wake = asyncio.Event()
+
+    def notify(self) -> None:
+        self._wake.set()
 
     def start(self) -> None:
         self.task = asyncio.create_task(self._run())
@@ -116,6 +120,8 @@ class EvalWorker:
             try:
                 await self.jobs.ensure_schema()
                 await self.store.ensure_schema()
+                # Clear before claiming so a submission during the query is not missed.
+                self._wake.clear()
                 async with self.jobs.engine.begin() as conn:
                     row = (
                         (
@@ -138,7 +144,12 @@ class EvalWorker:
                     )
                 self.healthy = True
                 if row is None:
-                    await asyncio.sleep(1)
+                    # Idle without querying so serverless Postgres can scale to zero.
+                    try:
+                        async with asyncio.timeout(self.settings.eval_worker_idle_poll_seconds):
+                            await self._wake.wait()
+                    except TimeoutError:
+                        pass
                     continue
                 body = EvalRunRequest.model_validate_json(row["payload"])
                 summary = EvalRunSummary.model_validate_json(row["summary"])

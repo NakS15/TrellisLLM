@@ -99,6 +99,7 @@ class Settings(BaseSettings):
 
     # Evals
     eval_worker_enabled: bool = True
+    eval_worker_idle_poll_seconds: float = Field(default=3600.0, ge=1.0)
     eval_judge_concurrency: int = Field(default=2, ge=1, le=16)
     eval_judge_rpm: int = Field(default=25, ge=1)
     eval_max_retries: int = Field(default=5, ge=0, le=10)
