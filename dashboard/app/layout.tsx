@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
   title: "TrellisLLM",
-  description: "LLM gateway observability",
+  description: "LLM gateway playground and observability",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

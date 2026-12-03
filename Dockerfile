@@ -22,4 +22,5 @@ RUN useradd --create-home --uid 10001 trellis \
 USER trellis
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--no-access-log"]
+# Hosting platforms such as Render provide PORT; local Compose uses the default 8000.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --no-access-log"]
