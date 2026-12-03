@@ -59,7 +59,8 @@ unsafe production configurations at startup:
 - Set `TENANT_API_KEYS` through your platform's secret manager. Each key must be at least 32 bytes;
   generate it with a cryptographically secure random generator. Legacy `GATEWAY_API_KEYS` are disabled.
 - Use a PostgreSQL connection URL with `sslmode=verify-full` and a trusted CA, and a Redis `rediss://`
-  URL with certificate and hostname verification. Enable `pgvector` and grant the app permissions
+  URL with certificate and hostname verification. The Docker image sets `PGSSLROOTCERT` to the system CA
+  bundle, which public providers such as Neon use; override it for a private CA. Enable `pgvector` and grant the app permissions
   to create its tables and indexes. Validate your provider's pooler compatibility.
 - Configure explicit HTTPS `CORS_ALLOW_ORIGINS` for the dashboard and HTTPS provider base URLs.
 - Keep tenant rate limiting, telemetry, the embedding guardrail, and enforced guardrails enabled.

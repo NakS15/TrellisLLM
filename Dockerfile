@@ -1,10 +1,12 @@
 FROM python:3.12-slim
 
+# asyncpg ignores the system CA store for sslmode=verify-full, so point it at the image's bundle.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    FASTEMBED_CACHE_PATH=/models
+    FASTEMBED_CACHE_PATH=/models \
+    PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
 
 WORKDIR /srv
 
