@@ -1,0 +1,2 @@
+{"id":"capital-france","question":"What is the capital of France?","contexts":["Paris is the capital of France."],"ground_truth":"Paris.","answer":"Paris is the capital of France."}
+{"id":"water-formula","question":"What is the chemical formula for water?","contexts":["Water is a compound with the formula H2O."],"ground_truth":"H2O.","answer":"The formula is H2O."}
