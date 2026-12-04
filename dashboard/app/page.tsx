@@ -3,18 +3,21 @@
 import { useEffect, useState } from "react";
 
 import { checkHealth, gatewayUrl, type Health } from "./gateway";
-import { ChartIcon, ChatIcon, KeyIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "./icons";
+import About from "./about";
+import Credit from "./credit";
+import { ChartIcon, ChatIcon, InfoIcon, KeyIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "./icons";
 import Metrics from "./metrics";
 import Playground from "./playground";
 import { type ThemePreference, useCredentials, useTheme } from "./preferences";
 import Settings from "./settings";
 
-type View = "playground" | "metrics" | "settings";
+type View = "playground" | "metrics" | "settings" | "about";
 
 const nav: { id: View; label: string; Icon: typeof ChatIcon }[] = [
   { id: "playground", label: "Playground", Icon: ChatIcon },
   { id: "metrics", label: "Metrics", Icon: ChartIcon },
   { id: "settings", label: "Settings", Icon: SettingsIcon },
+  { id: "about", label: "About", Icon: InfoIcon },
 ];
 
 const nextTheme: Record<ThemePreference, ThemePreference> = {
@@ -116,6 +119,7 @@ export default function Console() {
           >
             <ThemeIcon width={16} height={16} /> {theme} theme
           </button>
+          <Credit className="px-2 pt-2" />
         </div>
       </aside>
 
@@ -156,6 +160,9 @@ export default function Console() {
             theme={theme}
             onTheme={setTheme}
           />
+        </div>
+        <div className="h-full" hidden={view !== "about"}>
+          <About />
         </div>
       </main>
     </div>
