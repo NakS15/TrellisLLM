@@ -22,8 +22,26 @@ export async function errorMessage(response: Response): Promise<string> {
 }
 
 export function failureMessage(reason: unknown): string {
+  if (reason instanceof DOMException && reason.name === "AbortError") return "Request stopped.";
   if (reason instanceof TypeError) {
     return `Could not reach ${gatewayUrl}. Check that it is running and that its CORS_ALLOW_ORIGINS includes this page's origin.`;
   }
   return reason instanceof Error ? reason.message : "Could not reach the gateway.";
+}
+
+export type Health = "checking" | "waking" | "online" | "offline";
+
+export async function checkHealth(onWaking: () => void): Promise<Health> {
+  const slow = setTimeout(onWaking, 3000);
+  try {
+    const response = await fetch(`${gatewayUrl}/healthz`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(90_000),
+    });
+    return response.ok ? "online" : "offline";
+  } catch {
+    return "offline";
+  } finally {
+    clearTimeout(slow);
+  }
 }

@@ -1,91 +1,163 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { gatewayUrl } from "./gateway";
+import { checkHealth, gatewayUrl, type Health } from "./gateway";
+import { ChartIcon, ChatIcon, KeyIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "./icons";
 import Metrics from "./metrics";
 import Playground from "./playground";
+import { type ThemePreference, useCredentials, useTheme } from "./preferences";
+import Settings from "./settings";
 
-const tabs = [
-  { id: "playground", label: "Playground" },
-  { id: "metrics", label: "Metrics" },
-] as const;
+type View = "playground" | "metrics" | "settings";
 
-type Tab = (typeof tabs)[number]["id"];
+const nav: { id: View; label: string; Icon: typeof ChatIcon }[] = [
+  { id: "playground", label: "Playground", Icon: ChatIcon },
+  { id: "metrics", label: "Metrics", Icon: ChartIcon },
+  { id: "settings", label: "Settings", Icon: SettingsIcon },
+];
 
-export default function Dashboard() {
-  const [key, setKey] = useState("");
-  const [tenant, setTenant] = useState("");
-  const [tab, setTab] = useState<Tab>("playground");
-  const credentials = { key, tenant };
+const nextTheme: Record<ThemePreference, ThemePreference> = {
+  system: "light",
+  light: "dark",
+  dark: "system",
+};
+
+const healthLabel: Record<Health, string> = {
+  checking: "Checking gateway…",
+  waking: "Waking gateway…",
+  online: "Gateway online",
+  offline: "Gateway unreachable",
+};
+
+const healthDot: Record<Health, string> = {
+  checking: "bg-zinc-400",
+  waking: "bg-amber-400 animate-pulse",
+  online: "bg-emerald-500",
+  offline: "bg-red-500",
+};
+
+function Logo({ size = 28 }: { size?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/logo.png" alt="" width={size} height={size} className="shrink-0" />;
+}
+
+export default function Console() {
+  const [view, setView] = useState<View>("playground");
+  const [health, setHealth] = useState<Health>("checking");
+  const [theme, setTheme] = useTheme();
+  const { credentials, setCredentials, remember, setRemember } = useCredentials();
+
+  async function probe() {
+    setHealth("checking");
+    setHealth(await checkHealth(() => setHealth("waking")));
+  }
+
+  useEffect(() => {
+    void probe();
+  }, []);
+
+  const ThemeIcon = theme === "light" ? SunIcon : theme === "dark" ? MoonIcon : MonitorIcon;
+  const host = gatewayUrl.replace(/^https?:\/\//, "");
+  const sideButton =
+    "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/60";
 
   return (
-    <main className="mx-auto max-w-7xl px-6 py-10 md:px-10">
-      <header className="flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-400">
-            TrellisLLM
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold text-white">Gateway console</h1>
-          <p className="mt-2 text-sm text-slate-400">{gatewayUrl}</p>
+    <div className="flex h-dvh flex-col md:flex-row">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/60 md:flex dark:border-zinc-800 dark:bg-zinc-900/40">
+        <div className="flex items-center gap-2.5 px-5 py-5">
+          <Logo />
+          <div>
+            <p className="font-semibold leading-tight">TrellisLLM</p>
+            <p className="text-xs text-zinc-500">LLM gateway console</p>
+          </div>
         </div>
-        <span className="rounded-full border border-emerald-700 px-3 py-1 text-xs text-emerald-300">
-          Free-tier LLM gateway
-        </span>
+        <nav aria-label="Main" className="flex flex-col gap-1 px-3">
+          {nav.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setView(id)}
+              aria-current={view === id ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
+                view === id
+                  ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-white dark:ring-zinc-700"
+                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
+              }`}
+            >
+              <Icon /> {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="mt-auto space-y-1 border-t border-zinc-200 p-3 dark:border-zinc-800">
+          <button type="button" onClick={() => setView("settings")} className={sideButton}>
+            <KeyIcon width={16} height={16} />
+            {credentials.key ? "Key added" : "No key yet"}
+            <span className={`ml-auto size-2 rounded-full ${credentials.key ? "bg-emerald-500" : "bg-amber-400"}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => void probe()}
+            title={`${healthLabel[health]} · click to recheck`}
+            className={sideButton}
+          >
+            <span className={`ml-1 mr-1 size-2 shrink-0 rounded-full ${healthDot[health]}`} />
+            <span className="min-w-0">
+              <span className="block">{healthLabel[health]}</span>
+              <span className="block truncate text-xs text-zinc-400">{host}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTheme(nextTheme[theme])}
+            aria-label={`Theme: ${theme}. Click to change.`}
+            className={`${sideButton} capitalize`}
+          >
+            <ThemeIcon width={16} height={16} /> {theme} theme
+          </button>
+        </div>
+      </aside>
+
+      <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2 md:hidden dark:border-zinc-800">
+        <Logo size={24} />
+        <span className="mr-auto font-semibold">TrellisLLM</span>
+        <span className={`size-2 rounded-full ${healthDot[health]}`} title={healthLabel[health]} />
+        <nav aria-label="Main" className="flex gap-1">
+          {nav.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setView(id)}
+              aria-label={label}
+              aria-current={view === id ? "page" : undefined}
+              className={`rounded-lg p-2 ${view === id ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white" : "text-zinc-500"}`}
+            >
+              <Icon />
+            </button>
+          ))}
+        </nav>
       </header>
 
-      <div className="mt-8 flex flex-wrap items-end gap-3">
-        <label className="text-xs text-slate-400">
-          Gateway key
-          <input
-            type="password"
-            autoComplete="off"
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            className="mt-1 block w-72 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
+      {/* Views stay mounted so switching keeps the conversation and loaded metrics. */}
+      <main className="min-h-0 min-w-0 flex-1">
+        <div className="h-full" hidden={view !== "playground"}>
+          <Playground credentials={credentials} onOpenSettings={() => setView("settings")} />
+        </div>
+        <div className="h-full" hidden={view !== "metrics"}>
+          <Metrics credentials={credentials} active={view === "metrics"} onOpenSettings={() => setView("settings")} />
+        </div>
+        <div className="h-full" hidden={view !== "settings"}>
+          <Settings
+            credentials={credentials}
+            onCredentials={setCredentials}
+            remember={remember}
+            onRemember={setRemember}
+            theme={theme}
+            onTheme={setTheme}
           />
-        </label>
-        <label className="text-xs text-slate-400">
-          Tenant ID (optional)
-          <input
-            value={tenant}
-            onChange={(event) => setTenant(event.target.value)}
-            className="mt-1 block w-48 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
-          />
-        </label>
-      </div>
-      <p className="mt-2 text-xs text-slate-500">
-        The key stays in this page’s memory and is cleared on reload.
-      </p>
-
-      <div role="tablist" aria-label="Console sections" className="mt-8 flex gap-2 border-b border-slate-800">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            id={`tab-${item.id}`}
-            role="tab"
-            type="button"
-            aria-selected={tab === item.id}
-            aria-controls={`panel-${item.id}`}
-            onClick={() => setTab(item.id)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm ${
-              tab === item.id
-                ? "border-emerald-400 text-white"
-                : "border-transparent text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Both panels stay mounted so switching tabs keeps the conversation and metrics. */}
-      <div id="panel-playground" role="tabpanel" aria-labelledby="tab-playground" hidden={tab !== "playground"}>
-        <Playground credentials={credentials} />
-      </div>
-      <div id="panel-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden={tab !== "metrics"}>
-        <Metrics credentials={credentials} />
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   );
 }

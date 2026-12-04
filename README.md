@@ -38,9 +38,11 @@ NEXT_PUBLIC_GATEWAY_URL=http://127.0.0.1:8000 npm run build
 npm start
 ```
 
-Open `http://localhost:3000`. The **Playground** tab sends chat requests through the gateway and
-shows each answer's provider, model, cache status, latency, and guardrail flags; the **Metrics** tab
-shows the tenant summary. If you changed the API port, change the build-time URL too. Set
+Open `http://localhost:3000` and add your tenant key under **Settings**. **Playground** is a chat
+view that renders Markdown answers and labels each with its provider, model, cache status, latency,
+and guardrail flags; **Metrics** shows the tenant summary with provider and cache breakdowns. The
+console supports light, dark, and system themes. "Remember in this tab" keeps the key in
+`sessionStorage` until the tab closes; it is off by default. If you changed the API port, change the build-time URL too. Set
 `CORS_ALLOW_ORIGINS` to the dashboard origin. The dashboard keeps the entered key in page memory
 only; use HTTPS for remote deployments and never expose provider keys in frontend configuration.
 
