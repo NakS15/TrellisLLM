@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+
+import { ColorLogo } from "./brand";
 import Credit, { LINKEDIN_URL } from "./credit";
 
 const steps = [
@@ -51,17 +54,17 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-export default function About() {
+export default function About({ headerExtras }: { headerExtras?: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-zinc-200 px-4 py-3 md:px-6 dark:border-zinc-800">
-        <h1 className="text-base font-semibold">About</h1>
+      <header className="flex items-center gap-3 border-b border-zinc-200 px-4 py-3 md:px-6 dark:border-zinc-800">
+        <h1 className="mr-auto text-base font-semibold">About</h1>
+        {headerExtras}
       </header>
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 md:px-6">
           <div className="flex items-start gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="" width={56} height={56} className="size-14 shrink-0" />
+            <ColorLogo size={56} />
             <div>
               <h2 className="text-2xl font-semibold tracking-tight">TrellisLLM</h2>
               <p className="mt-2 leading-7 text-zinc-600 dark:text-zinc-400">

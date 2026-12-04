@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 import { checkHealth, gatewayUrl, type Health } from "./gateway";
 import About from "./about";
+import { DEMO_LABEL, DemoBadge, GitHubLink } from "./access";
+import { BrandMark } from "./brand";
 import Credit from "./credit";
 import { ChartIcon, ChatIcon, InfoIcon, KeyIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "./icons";
 import Metrics from "./metrics";
@@ -40,16 +42,20 @@ const healthDot: Record<Health, string> = {
   offline: "bg-red-500",
 };
 
-function Logo({ size = 28 }: { size?: number }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/logo.png" alt="" width={size} height={size} className="shrink-0" />;
+const COLD_START_NOTE =
+  "The API runs on Render's free tier, which sleeps when idle; waking it can take a few seconds to about a minute.";
+
+function healthTitle(health: Health): string {
+  return health === "checking" || health === "waking"
+    ? `${healthLabel[health]} ${COLD_START_NOTE}`
+    : `${healthLabel[health]} · click to recheck`;
 }
 
 export default function Console() {
   const [view, setView] = useState<View>("playground");
   const [health, setHealth] = useState<Health>("checking");
   const [theme, setTheme] = useTheme();
-  const { credentials, setCredentials, remember, setRemember } = useCredentials();
+  const { credentials, setCredentials, remember, setRemember, demo, startDemo } = useCredentials();
 
   async function probe() {
     setHealth("checking");
@@ -60,6 +66,13 @@ export default function Console() {
     void probe();
   }, []);
 
+  const headerExtras = (
+    <div className="flex items-center gap-2">
+      {demo && <DemoBadge />}
+      <GitHubLink />
+    </div>
+  );
+
   const ThemeIcon = theme === "light" ? SunIcon : theme === "dark" ? MoonIcon : MonitorIcon;
   const host = gatewayUrl.replace(/^https?:\/\//, "");
   const sideButton =
@@ -69,7 +82,7 @@ export default function Console() {
     <div className="flex h-dvh flex-col md:flex-row">
       <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/60 md:flex dark:border-zinc-800 dark:bg-zinc-900/40">
         <div className="flex items-center gap-2.5 px-5 py-5">
-          <Logo />
+          <BrandMark size={32} />
           <div>
             <p className="font-semibold leading-tight">TrellisLLM</p>
             <p className="text-xs text-zinc-500">LLM gateway console</p>
@@ -96,13 +109,13 @@ export default function Console() {
         <div className="mt-auto space-y-1 border-t border-zinc-200 p-3 dark:border-zinc-800">
           <button type="button" onClick={() => setView("settings")} className={sideButton}>
             <KeyIcon width={16} height={16} />
-            {credentials.key ? "Key added" : "No key yet"}
-            <span className={`ml-auto size-2 rounded-full ${credentials.key ? "bg-emerald-500" : "bg-amber-400"}`} />
+            {demo ? DEMO_LABEL : credentials.key ? "Key added" : "No key yet"}
+            <span className={`ml-auto size-2 shrink-0 rounded-full ${demo ? "bg-amber-400" : credentials.key ? "bg-emerald-500" : "bg-zinc-400"}`} />
           </button>
           <button
             type="button"
             onClick={() => void probe()}
-            title={`${healthLabel[health]} · click to recheck`}
+            title={healthTitle(health)}
             className={sideButton}
           >
             <span className={`ml-1 mr-1 size-2 shrink-0 rounded-full ${healthDot[health]}`} />
@@ -124,9 +137,11 @@ export default function Console() {
       </aside>
 
       <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2 md:hidden dark:border-zinc-800">
-        <Logo size={24} />
+        <BrandMark size={28} />
         <span className="mr-auto font-semibold">TrellisLLM</span>
-        <span className={`size-2 rounded-full ${healthDot[health]}`} title={healthLabel[health]} />
+        {demo && <DemoBadge compact />}
+        <span className={`size-2 rounded-full ${healthDot[health]}`} title={healthTitle(health)} />
+        <GitHubLink />
         <nav aria-label="Main" className="flex gap-1">
           {nav.map(({ id, label, Icon }) => (
             <button
@@ -146,10 +161,21 @@ export default function Console() {
       {/* Views stay mounted so switching keeps the conversation and loaded metrics. */}
       <main className="min-h-0 min-w-0 flex-1">
         <div className="h-full" hidden={view !== "playground"}>
-          <Playground credentials={credentials} onOpenSettings={() => setView("settings")} />
+          <Playground
+            credentials={credentials}
+            onOpenSettings={() => setView("settings")}
+            onStartDemo={startDemo}
+            headerExtras={headerExtras}
+          />
         </div>
         <div className="h-full" hidden={view !== "metrics"}>
-          <Metrics credentials={credentials} active={view === "metrics"} onOpenSettings={() => setView("settings")} />
+          <Metrics
+            credentials={credentials}
+            active={view === "metrics"}
+            onOpenSettings={() => setView("settings")}
+            onStartDemo={startDemo}
+            headerExtras={headerExtras}
+          />
         </div>
         <div className="h-full" hidden={view !== "settings"}>
           <Settings
@@ -159,10 +185,13 @@ export default function Console() {
             onRemember={setRemember}
             theme={theme}
             onTheme={setTheme}
+            demo={demo}
+            onStartDemo={startDemo}
+            headerExtras={headerExtras}
           />
         </div>
         <div className="h-full" hidden={view !== "about"}>
-          <About />
+          <About headerExtras={headerExtras} />
         </div>
       </main>
     </div>

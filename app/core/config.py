@@ -96,9 +96,13 @@ class Settings(BaseSettings):
     # Rate limiting
     rate_limit_enabled: bool = True
     rate_limit_requests_per_minute: int = Field(default=60, ge=1)
+    # JSON map of tenant ID to requests per minute, e.g. {"demo": 5}; others use the default.
+    tenant_rate_limits: str = "{}"
 
     # Evals
     eval_worker_enabled: bool = True
+    # Comma-separated tenants that may not submit evaluation jobs, e.g. a public demo tenant.
+    eval_disabled_tenants: str = ""
     eval_worker_idle_poll_seconds: float = Field(default=3600.0, ge=1.0)
     eval_judge_concurrency: int = Field(default=2, ge=1, le=16)
     eval_judge_rpm: int = Field(default=25, ge=1)
@@ -143,6 +147,33 @@ class Settings(BaseSettings):
     @property
     def auth_enabled(self) -> bool:
         return bool(self.api_keys or self.tenant_keys)
+
+    @property
+    def tenant_rate_limit_overrides(self) -> dict[str, int]:
+        return TypeAdapter(dict[str, int]).validate_json(self.tenant_rate_limits)
+
+    def rate_limit_for(self, tenant: str) -> int:
+        return self.tenant_rate_limit_overrides.get(tenant, self.rate_limit_requests_per_minute)
+
+    def evals_allowed(self, tenant: str) -> bool:
+        return tenant not in set(_csv(self.eval_disabled_tenants))
+
+    @field_validator("tenant_rate_limits")
+    @classmethod
+    def _validate_tenant_rate_limits(cls, value: str) -> str:
+        try:
+            data = json.loads(value or "{}")
+        except ValueError:
+            raise ValueError("TENANT_RATE_LIMITS must be a JSON object.") from None
+        if not isinstance(data, dict) or not all(
+            isinstance(tenant, str)
+            and TENANT_ID_PATTERN.fullmatch(tenant)
+            and type(limit) is int
+            and limit >= 1
+            for tenant, limit in data.items()
+        ):
+            raise ValueError("TENANT_RATE_LIMITS must map tenant IDs to positive integers.")
+        return value or "{}"
 
     @property
     def tenant_keys(self) -> dict[str, list[str]]:

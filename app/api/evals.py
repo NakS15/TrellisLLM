@@ -15,7 +15,7 @@ from redis.asyncio import Redis
 
 from app.core.auth import authorize
 from app.core.config import Settings
-from app.core.errors import AllProvidersUnavailableError, InvalidRequestError
+from app.core.errors import AllProvidersUnavailableError, InvalidRequestError, PermissionDeniedError
 from app.core.operational import require_operational
 from app.evals.jobs import EvalJobs
 from app.guardrails.injection import InjectionDetector
@@ -76,6 +76,8 @@ async def run_eval(body: EvalRunRequest, request: Request) -> EvalRunSummary:
     except HeaderParseError as exc:
         raise InvalidRequestError(str(exc), param=exc.header) from None
     tenant = authorize(request, settings, options).tenant_id
+    if not settings.evals_allowed(tenant):
+        raise PermissionDeniedError("Evaluation jobs are disabled for this tenant.")
     require_operational(request, settings)
     if "tenant_id" in body.model_fields_set and body.tenant_id != tenant:
         raise InvalidRequestError("Evaluation tenant does not match the authorized tenant.")
@@ -85,7 +87,7 @@ async def run_eval(body: EvalRunRequest, request: Request) -> EvalRunSummary:
         raise InvalidRequestError("Evaluation metrics must not contain duplicates.")
     if settings.rate_limit_enabled:
         redis: Redis = request.app.state.redis
-        await check_rate_limit(redis, tenant, settings.rate_limit_requests_per_minute)
+        await check_rate_limit(redis, tenant, settings.rate_limit_for(tenant))
     samples = (
         await asyncio.to_thread(_read_dataset, settings.eval_dataset_dir, body.dataset)
         if body.dataset is not None
@@ -157,7 +159,7 @@ async def get_eval(run_id: str, request: Request) -> EvalRunSummary:
     tenant = authorize(request, settings, options).tenant_id
     if settings.rate_limit_enabled:
         redis: Redis = request.app.state.redis
-        await check_rate_limit(redis, tenant, settings.rate_limit_requests_per_minute)
+        await check_rate_limit(redis, tenant, settings.rate_limit_for(tenant))
     jobs: EvalJobs = request.app.state.eval_jobs
     summary = await jobs.get(tenant, run_id)
     if summary is None:

@@ -49,7 +49,7 @@ def test_semantic_hit_and_context_partition(proxy: TestClient) -> None:
         output_flags=[],
     )
     semantic.embedder.embed = AsyncMock(return_value=[1.0] + [0.0] * 383)
-    semantic.lookup = AsyncMock(return_value=entry)
+    semantic.lookup = AsyncMock(return_value=(entry, 0.95678))
     with respx.mock:
         upstream = respx.post(GROQ).mock(return_value=httpx.Response(200, json=COMPLETION))
         response = proxy.post(
@@ -59,6 +59,7 @@ def test_semantic_hit_and_context_partition(proxy: TestClient) -> None:
         )
     assert response.status_code == 200
     assert response.headers["X-Cache-Status"] == "HIT-SEMANTIC"
+    assert response.headers["X-Cache-Similarity"] == "0.9568"
     assert not upstream.called
     assert semantic.lookup.await_args.args[0] == "tenant-a"
 

@@ -76,6 +76,7 @@ class ResponseHeaders:
     LATENCY_MS = "X-Latency-Ms"
     SIMULATED_COST_SAVED = "X-Simulated-Cost-Saved"
     GUARDRAIL_FLAGS = "X-Guardrail-Flags"
+    CACHE_SIMILARITY = "X-Cache-Similarity"
 
     ALL: tuple[str, ...] = (
         TRACE_ID,
@@ -86,6 +87,7 @@ class ResponseHeaders:
         LATENCY_MS,
         SIMULATED_COST_SAVED,
         GUARDRAIL_FLAGS,
+        CACHE_SIMILARITY,
     )
 
 

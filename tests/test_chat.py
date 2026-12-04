@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 import respx
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
 from app.main import create_app
@@ -262,3 +263,24 @@ def test_tenant_keys_cannot_select_another_tenant(proxy_settings: Settings) -> N
     assert denied.status_code == 401
     assert allowed.status_code == 200
     assert upstream.call_count == 1
+
+
+def test_tenant_rate_limit_override_applies_only_to_that_tenant(proxy: TestClient) -> None:
+    proxy.app.state.settings = proxy.app.state.settings.model_copy(
+        update={"rate_limit_enabled": True, "tenant_rate_limits": '{"demo": 5}'}
+    )
+    proxy.app.state.redis.eval = AsyncMock(return_value=0)
+    with respx.mock:
+        respx.post(GROQ).mock(return_value=httpx.Response(200, json=COMPLETION))
+        for tenant in ("demo", "team-a"):
+            proxy.post("/v1/chat/completions", json=prompt(), headers={"X-Tenant-ID": tenant})
+    limits = [call.args[3] for call in proxy.app.state.redis.eval.await_args_list]
+    assert limits == [5, proxy.app.state.settings.rate_limit_requests_per_minute]
+
+
+@pytest.mark.parametrize(
+    "value", ['{"demo": 0}', '{"demo": "5"}', '{"demo": true}', '{"bad id": 5}', "[]"]
+)
+def test_invalid_tenant_rate_limits_are_rejected(value: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, tenant_rate_limits=value)  # type: ignore[call-arg]

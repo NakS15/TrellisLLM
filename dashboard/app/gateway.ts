@@ -3,6 +3,12 @@ export const gatewayUrl = (process.env.NEXT_PUBLIC_GATEWAY_URL ?? "http://127.0.
   "",
 );
 
+// Public by design: NEXT_PUBLIC_ values are embedded in the browser bundle. Use a key for a
+// dedicated, rate-limited demo tenant only.
+export const demoKey = (process.env.NEXT_PUBLIC_DEMO_GATEWAY_KEY ?? "").trim();
+
+export const repoUrl = process.env.NEXT_PUBLIC_REPO_URL || "https://github.com/NakS15/trellisllm";
+
 export type Credentials = { key: string; tenant: string };
 
 export function authHeaders({ key, tenant }: Credentials): Record<string, string> {
@@ -16,7 +22,11 @@ export async function errorMessage(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as {
     error?: { message?: string };
   } | null;
-  const message = body?.error?.message ?? `Gateway returned HTTP ${response.status}`;
+  let message = body?.error?.message ?? `Gateway returned HTTP ${response.status}`;
+  const retryAfter = response.headers.get("Retry-After");
+  if (response.status === 429 && retryAfter && /^\d+$/.test(retryAfter)) {
+    message += ` Try again in ${retryAfter}s.`;
+  }
   const trace = response.headers.get("X-Trace-ID");
   return trace ? `${message} (trace ${trace})` : message;
 }

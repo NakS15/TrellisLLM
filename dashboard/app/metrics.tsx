@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+
+import { KeyActions } from "./access";
 
 import { authHeaders, Credentials, errorMessage, failureMessage, gatewayUrl } from "./gateway";
 import { KeyIcon, RefreshIcon } from "./icons";
@@ -68,10 +70,14 @@ export default function Metrics({
   credentials,
   active,
   onOpenSettings,
+  onStartDemo,
+  headerExtras,
 }: {
   credentials: Credentials;
   active: boolean;
   onOpenSettings: () => void;
+  onStartDemo: () => boolean;
+  headerExtras?: ReactNode;
 }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState("");
@@ -95,6 +101,13 @@ export default function Metrics({
       setLoading(false);
     }
   }, [credentials]);
+
+  // A different key can mean a different tenant, so drop metrics loaded for the previous one.
+  useEffect(() => {
+    setSummary(null);
+    setError("");
+    setUpdated(null);
+  }, [credentials.key, credentials.tenant]);
 
   useEffect(() => {
     if (active && credentials.key && !summary && !loading && !error) void refresh();
@@ -125,6 +138,7 @@ export default function Metrics({
           <RefreshIcon width={15} height={15} className={loading ? "animate-spin" : ""} />
           {loading ? "Loading" : "Refresh"}
         </button>
+        {headerExtras}
       </header>
 
       <div className="flex-1 overflow-y-auto">
@@ -137,13 +151,10 @@ export default function Metrics({
             <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-zinc-300 px-6 py-14 text-center dark:border-zinc-700">
               <KeyIcon width={22} height={22} className="text-zinc-400" />
               <p className="mt-3 font-medium">Add your gateway key to see metrics</p>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="mt-4 rounded-lg bg-linear-to-br from-blue-600 to-teal-500 text-white hover:from-blue-700 hover:to-teal-600 px-4 py-2 text-sm font-medium"
-              >
-                Open settings
-              </button>
+              <p className="mt-1 text-sm text-zinc-500">Or try the live demo to see the shared demo tenant’s metrics.</p>
+              <div className="mt-5">
+                <KeyActions onOpenSettings={onOpenSettings} onStartDemo={onStartDemo} align="center" />
+              </div>
             </div>
           )}
 

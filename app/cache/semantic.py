@@ -102,13 +102,16 @@ class SemanticCache:
 
     async def lookup(
         self, tenant: str, route: Route, scope: str, vector: list[float]
-    ) -> CachedCompletion | None:
+    ) -> tuple[CachedCompletion, float] | None:
+        """Return the closest cached completion at or above the threshold, with its similarity."""
         try:
             await self.ensure_schema()
             async with self.engine.connect() as conn:
                 result = await conn.execute(
                     text(
-                        """SELECT completion::text FROM semantic_cache
+                        """SELECT completion::text,
+                        1 - (embedding <=> CAST(:embedding AS vector)) AS similarity
+                        FROM semantic_cache
                         WHERE tenant_id=:tenant AND provider=:provider AND model=:model
                         AND scope=:scope AND expires_at > now()
                         AND 1 - (embedding <=> CAST(:embedding AS vector)) >= :threshold
@@ -123,13 +126,13 @@ class SemanticCache:
                         "threshold": self.settings.semantic_similarity_threshold,
                     },
                 )
-                data = result.scalar_one_or_none()
+                row = result.one_or_none()
         except SQLAlchemyError:
             raise AllProvidersUnavailableError("Semantic cache is unavailable.") from None
-        if data is None:
+        if row is None:
             return None
         try:
-            return CachedCompletion.model_validate_json(data)
+            return CachedCompletion.model_validate_json(row[0]), float(row[1])
         except ValueError:
             raise AllProvidersUnavailableError(
                 "Semantic cache contains an invalid entry."

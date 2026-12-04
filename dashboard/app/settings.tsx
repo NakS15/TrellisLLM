@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+
+import { DemoBadge, DemoSetupHelp } from "./access";
 
 import { authHeaders, Credentials, errorMessage, failureMessage, gatewayUrl } from "./gateway";
-import { EyeIcon, EyeOffIcon, MonitorIcon, MoonIcon, SunIcon } from "./icons";
+import { BeakerIcon, EyeIcon, EyeOffIcon, MonitorIcon, MoonIcon, SunIcon } from "./icons";
 import type { ThemePreference } from "./preferences";
 
 const themes: { value: ThemePreference; label: string; Icon: typeof SunIcon }[] = [
@@ -34,6 +36,9 @@ export default function Settings({
   onRemember,
   theme,
   onTheme,
+  demo,
+  onStartDemo,
+  headerExtras,
 }: {
   credentials: Credentials;
   onCredentials: (value: Credentials) => void;
@@ -41,8 +46,12 @@ export default function Settings({
   onRemember: (value: boolean) => void;
   theme: ThemePreference;
   onTheme: (value: ThemePreference) => void;
+  demo: boolean;
+  onStartDemo: () => boolean;
+  headerExtras?: ReactNode;
 }) {
   const [show, setShow] = useState(false);
+  const [demoHelp, setDemoHelp] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [verifying, setVerifying] = useState(false);
 
@@ -66,8 +75,9 @@ export default function Settings({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-zinc-200 px-4 py-3 md:px-6 dark:border-zinc-800">
-        <h1 className="text-base font-semibold">Settings</h1>
+      <header className="flex items-center gap-3 border-b border-zinc-200 px-4 py-3 md:px-6 dark:border-zinc-800">
+        <h1 className="mr-auto text-base font-semibold">Settings</h1>
+        {headerExtras}
       </header>
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-4 py-6 md:px-6">
@@ -75,6 +85,15 @@ export default function Settings({
             title="Gateway access"
             description="Your TrellisLLM tenant key. Provider keys (Groq, Gemini, OpenRouter) stay on the server and are never entered here."
           >
+            {demo && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200">
+                <DemoBadge />
+                <p className="mt-2">
+                  You’re using the shared public demo key. It has a low rate limit, evaluations are disabled, and it’s
+                  never saved. Paste your own key below to replace it.
+                </p>
+              </div>
+            )}
             <label className="block text-sm">
               <span className="font-medium">Gateway key</span>
               <div className="mt-1.5 flex gap-2">
@@ -124,7 +143,7 @@ export default function Settings({
                 <span className="font-medium">Remember in this tab</span>
                 <span className="block text-zinc-500">
                   Keeps the key after a reload until you close the tab (sessionStorage). Off by default; leave
-                  it off on shared computers.
+                  it off on shared computers. The demo key is never saved.
                 </span>
               </span>
             </label>
@@ -149,7 +168,20 @@ export default function Settings({
                   Clear
                 </button>
               )}
+              {!demo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatus(null);
+                    setDemoHelp(!onStartDemo());
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg border border-zinc-200 px-4 py-2 text-sm hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
+                >
+                  <BeakerIcon width={16} height={16} /> Try Live Demo
+                </button>
+              )}
             </div>
+            {demoHelp && !demo && <DemoSetupHelp />}
             {status && (
               <p
                 role="status"

@@ -71,6 +71,12 @@ class AuthenticationError(TrellisError):
     default_code = "invalid_api_key"
 
 
+class PermissionDeniedError(TrellisError):
+    status_code = 403
+    error_type = "permission_error"
+    default_code = "permission_denied"
+
+
 class RateLimitError(TrellisError):
     status_code = 429
     error_type = "rate_limit_error"

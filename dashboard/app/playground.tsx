@@ -1,6 +1,9 @@
 "use client";
 
-import { KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { KeyActions } from "./access";
+import { ColorLogo } from "./brand";
 
 import { authHeaders, Credentials, errorMessage, failureMessage, gatewayUrl } from "./gateway";
 import { CheckIcon, CopyIcon, KeyIcon, PlusIcon, SendIcon, StopIcon } from "./icons";
@@ -11,6 +14,7 @@ type Meta = {
   model: string | null;
   tier: string | null;
   cache: string | null;
+  similarity: number | null;
   latencyMs: number | null;
   saved: number | null;
   flags: string[];
@@ -61,6 +65,7 @@ function readMeta(headers: Headers): Meta {
     model: headers.get("X-Model-Used"),
     tier: headers.get("X-Route-Tier"),
     cache: headers.get("X-Cache-Status"),
+    similarity: number("X-Cache-Similarity"),
     latencyMs: number("X-Latency-Ms"),
     saved: number("X-Simulated-Cost-Saved"),
     flags: (headers.get("X-Guardrail-Flags") ?? "").split(",").filter(Boolean),
@@ -70,51 +75,99 @@ function readMeta(headers: Headers): Meta {
 function describeFlag(flag: string): string {
   const [stage, category, action] = flag.split(":");
   const what =
-    { pii: "Personal data", secret: "Secret", prompt_injection: "Injection", policy: "Policy" }[
-      category
-    ] ?? category;
-  const where = stage === "output" ? "answer" : "prompt";
-  return `${what} ${action ?? "flagged"} in ${where}`;
+    { pii: "PII", secret: "secret", prompt_injection: "injection", policy: "policy" }[category] ??
+    category;
+  return `${what} ${action ?? "flagged"}${stage === "output" ? " in answer" : ""}`;
 }
 
-function Badge({ children, tone = "neutral" }: { children: string; tone?: "neutral" | "good" | "warn" }) {
-  const tones = {
-    neutral: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400",
-    good: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
-    warn: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+type Tone = "neutral" | "good" | "warn";
+
+/** A compact "label value" pill; the title carries the full explanation. */
+function Stat({ label, value, tone = "neutral", title }: { label: string; value: string; tone?: Tone; title: string }) {
+  const tones: Record<Tone, string> = {
+    neutral: "border-zinc-200 text-zinc-700 dark:border-zinc-800 dark:text-zinc-300",
+    good: "border-emerald-200 bg-emerald-50/60 text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300",
+    warn: "border-amber-200 bg-amber-50/60 text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300",
   };
-  return <span className={`rounded-md px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
+  return (
+    <span title={title} className={`inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[11px] leading-4 ${tones[tone]}`}>
+      <span className="font-medium uppercase tracking-wide opacity-60">{label}</span>
+      <span className="font-mono">{value}</span>
+    </span>
+  );
+}
+
+function Telemetry({ meta }: { meta: Meta }) {
+  const items: { label: string; value: string; tone?: Tone; title: string }[] = [];
+  const cache = meta.cache;
+  if (cache === "HIT-EXACT") {
+    items.push({ label: "Cache", value: "hit · exact", tone: "good", title: "Answered from the exact-match cache (Redis); no provider call." });
+  } else if (cache === "HIT-SEMANTIC") {
+    const similarity = meta.similarity != null ? ` · ${meta.similarity.toFixed(2)}` : "";
+    items.push({
+      label: "Cache",
+      value: `hit · semantic${similarity}`,
+      tone: "good",
+      title: "Answered from a similar earlier prompt (pgvector). The number is cosine similarity; no provider call.",
+    });
+  } else if (cache === "MISS") {
+    items.push({ label: "Cache", value: "miss", title: "Not in cache; answered by a provider and stored for next time." });
+  } else if (cache === "BYPASS") {
+    items.push({ label: "Cache", value: "off", title: "Cache was bypassed for this request." });
+  }
+  if (meta.provider) {
+    const failover = meta.tier === "fallback";
+    items.push({
+      label: failover ? "Failover" : "Route",
+      value: `${meta.provider}/${meta.model ?? "?"}${meta.tier && !failover ? ` · ${meta.tier}` : ""}`,
+      tone: failover ? "warn" : "neutral",
+      title: failover
+        ? "The routed provider was rate-limited, overloaded or slow, so the backup provider answered."
+        : `Routed to the ${meta.tier ?? "selected"} tier.`,
+    });
+  }
+  if (meta.latencyMs != null) {
+    items.push({
+      label: "Latency",
+      value: `${Math.round(meta.latencyMs).toLocaleString()} ms`,
+      title: "Time spent inside the gateway for this request.",
+    });
+  }
+  if (cache?.startsWith("HIT") && meta.saved != null && meta.saved > 0) {
+    items.push({ label: "Saved", value: `$${meta.saved.toFixed(5)}`, tone: "good", title: "Simulated cost of the same tokens on the benchmark paid model; not real billing." });
+  }
+  if (meta.flags.length === 0) {
+    items.push({ label: "Guardrails", value: "clean", tone: "good", title: "No PII, secrets or injection patterns detected (best-effort checks)." });
+  } else {
+    for (const flag of meta.flags) {
+      items.push({ label: "Guardrails", value: describeFlag(flag), tone: "warn", title: `Guardrail action: ${flag}` });
+    }
+  }
+  return (
+    <ul aria-label="Response details" className="flex flex-wrap items-center gap-1.5">
+      {items.map((item) => (
+        <li key={`${item.label}-${item.value}`}>
+          <Stat {...item} />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function AssistantMessage({ content, meta }: { content: string; meta: Meta }) {
   const [copied, copy] = useCopy();
-  const hit = meta.cache?.startsWith("HIT");
   return (
     <div className="flex gap-3">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.png" alt="" width={28} height={28} className="mt-0.5 size-7 shrink-0" />
+      <ColorLogo size={28} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <Markdown text={content} />
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {meta.provider && (
-            <Badge>{`${meta.provider} · ${meta.model ?? "unknown model"}`}</Badge>
-          )}
-          {meta.tier && <Badge tone={meta.tier === "fallback" ? "warn" : "neutral"}>{meta.tier === "fallback" ? "Failover" : `${meta.tier} tier`}</Badge>}
-          {hit && <Badge tone="good">{meta.cache === "HIT-EXACT" ? "Cache hit · exact" : "Cache hit · semantic"}</Badge>}
-          {meta.latencyMs != null && (
-            <Badge>{meta.latencyMs < 1000 ? `${meta.latencyMs.toFixed(0)} ms` : `${(meta.latencyMs / 1000).toFixed(1)} s`}</Badge>
-          )}
-          {hit && meta.saved != null && meta.saved > 0 && <Badge tone="good">{`Saved $${meta.saved.toFixed(5)}`}</Badge>}
-          {meta.flags.map((flag) => (
-            <Badge key={flag} tone="warn">
-              {describeFlag(flag)}
-            </Badge>
-          ))}
+        <div className="mt-3 flex items-start gap-1.5">
+          <Telemetry meta={meta} />
           <button
             type="button"
             onClick={() => copy(content)}
             aria-label={copied ? "Copied" : "Copy answer"}
-            className="ml-1 rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="ml-auto shrink-0 rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             {copied ? <CheckIcon width={15} height={15} /> : <CopyIcon width={15} height={15} />}
           </button>
@@ -132,8 +185,7 @@ function Thinking() {
   }, []);
   return (
     <div className="flex items-center gap-3" role="status">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.png" alt="" width={28} height={28} className="size-7 shrink-0" />
+      <ColorLogo size={28} />
       <div className="flex items-center gap-1" aria-hidden="true">
         {[0, 150, 300].map((delay) => (
           <span
@@ -229,9 +281,13 @@ function Composer({
 export default function Playground({
   credentials,
   onOpenSettings,
+  onStartDemo,
+  headerExtras,
 }: {
   credentials: Credentials;
   onOpenSettings: () => void;
+  onStartDemo: () => boolean;
+  headerExtras?: ReactNode;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [input, setInput] = useState("");
@@ -315,13 +371,11 @@ export default function Playground({
   );
 
   const keyNotice = !credentials.key && (
-    <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
-      <span className="flex items-center gap-2">
-        <KeyIcon width={16} height={16} /> Add your gateway key to start chatting.
-      </span>
-      <button type="button" onClick={onOpenSettings} className="font-medium underline underline-offset-2">
-        Open settings
-      </button>
+    <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-500/20 dark:bg-amber-500/10">
+      <p className="mb-3 flex items-center gap-2 text-amber-800 dark:text-amber-300">
+        <KeyIcon width={16} height={16} /> Add your gateway key to start chatting, or try the live demo.
+      </p>
+      <KeyActions onOpenSettings={onOpenSettings} onStartDemo={onStartDemo} />
     </div>
   );
 
@@ -359,11 +413,15 @@ export default function Playground({
         >
           <PlusIcon width={15} height={15} /> New chat
         </button>
+        {headerExtras}
       </header>
 
       {entries.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-10">
           <div className="w-full max-w-2xl">
+            <div className="mb-4 flex justify-center">
+              <ColorLogo size={48} />
+            </div>
             <h2 className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">
               What would you like to ask?
             </h2>

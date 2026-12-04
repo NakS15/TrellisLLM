@@ -80,7 +80,7 @@ async def chat_completions(
         )
     redis: Redis = request.app.state.redis
     if settings.rate_limit_enabled:
-        await check_rate_limit(redis, options.tenant_id, settings.rate_limit_requests_per_minute)
+        await check_rate_limit(redis, options.tenant_id, settings.rate_limit_for(options.tenant_id))
     stream = body.stream
     include_usage = bool(body.stream_options and body.stream_options.get("include_usage"))
     if stream:
@@ -121,10 +121,13 @@ async def chat_completions(
     semantic: SemanticCache = request.app.state.semantic_cache
     vector: list[float] | None = None
     scope: str | None = None
+    similarity: float | None = None
     if cached is None and options.cache_policy == CachePolicy.SEMANTIC:
         scope, text = semantic_input(options.tenant_id, route, body, settings.embedding_model)
         vector = await semantic.embedder.embed(text)
-        cached = await semantic.lookup(options.tenant_id, route, scope, vector)
+        match = await semantic.lookup(options.tenant_id, route, scope, vector)
+        if match is not None:
+            cached, similarity = match
         cache_status = "HIT-SEMANTIC"
     if cached is not None:
         completion = cached.response
@@ -154,6 +157,8 @@ async def chat_completions(
                 await semantic.store(key, options.tenant_id, route, scope, vector, entry)
             await put_exact(redis, key, entry, settings)
     response.headers[ResponseHeaders.CACHE_STATUS] = cache_status
+    if cache_status == "HIT-SEMANTIC" and similarity is not None:
+        response.headers[ResponseHeaders.CACHE_SIMILARITY] = f"{similarity:.4f}"
     response.headers[ResponseHeaders.PROVIDER_USED] = provider.value
     response.headers[ResponseHeaders.MODEL_USED] = model
     response.headers[ResponseHeaders.ROUTE_TIER] = tier.value

@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./dashboard/public/brand/logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="./dashboard/public/brand/logo-light.png">
+    <img src="./dashboard/public/brand/logo-color.png" width="72" alt="TrellisLLM Logo" />
+  </picture>
+</p>
+
 # TrellisLLM
 
 An in-progress OpenAI-compatible gateway for free-tier providers. It includes local guardrails,
@@ -84,6 +92,23 @@ with Neon), use `/healthz` as the platform health check: `/readyz` queries Postg
 the database from scaling to zero. Check `/readyz` manually after each deploy. The engine pre-pings
 pooled connections so the first query after the database sleeps reconnects instead of failing.
 
+### Public live demo
+
+The console's **Try Live Demo** button uses `NEXT_PUBLIC_DEMO_GATEWAY_KEY`. Every `NEXT_PUBLIC_`
+value is embedded in the public JavaScript, so treat the demo key as **public**:
+
+1. Generate a separate key and add it to `TENANT_API_KEYS` under its own tenant, for example
+   `{"team-a":["your-key"],"demo":["demo-key"]}`. Never reuse a real tenant's key.
+2. Limit it on the API: `TENANT_RATE_LIMITS={"demo":5}` and `EVAL_DISABLED_TENANTS=demo`.
+   Evaluation jobs make several model calls per sample, so they are disabled for the demo.
+3. Set `NEXT_PUBLIC_DEMO_GATEWAY_KEY=demo-key` on the dashboard host and redeploy it.
+
+Demo visitors share the demo tenant's cache and metrics, so one visitor can receive an answer
+cached from another visitor's similar prompt. The demo key is kept in page memory only and never
+saved. Anyone can still copy it and call the API directly, within the demo tenant's limit; there is
+no shared upstream-provider cap, so keep the demo limit low and rotate the key if it is abused.
+`NEXT_PUBLIC_REPO_URL` sets the console's GitHub link.
+
 ### Keeping a free-tier host awake
 
 [keep-alive.yml](.github/workflows/keep-alive.yml) pings `/healthz` every 10 minutes so Render's
@@ -122,7 +147,8 @@ redaction only; there is no general content-policy classifier. Disabling the emb
 detector requires `ALLOW_UNGUARDED_REQUESTS=true` and is limited to development.
 
 Response headers report cache status, selected provider/model, tier, latency, simulated savings, and
-guardrail flags. Savings use the configured benchmark token prices, not provider billing.
+guardrail flags. Semantic cache hits also include `X-Cache-Similarity`, the cosine similarity of the
+matched entry. Savings use the configured benchmark token prices, not provider billing.
 
 ## Evaluations and metrics
 

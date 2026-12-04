@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import type { Credentials } from "./gateway";
+import { type Credentials, demoKey } from "./gateway";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -52,17 +52,33 @@ export function useTheme(): [ThemePreference, (value: ThemePreference) => void] 
   return [preference, update];
 }
 
-/** Credentials live in memory; when "remember" is on they are mirrored to sessionStorage only. */
+/**
+ * Credentials live in memory; when "remember" is on, a user's own key is mirrored to
+ * sessionStorage only. The public demo key is never persisted.
+ */
 export function useCredentials() {
-  const [credentials, setCredentials] = useState<Credentials>({ key: "", tenant: "" });
+  const [credentials, setStoredCredentials] = useState<Credentials>({ key: "", tenant: "" });
   const [remember, setRemember] = useState(false);
+  const [demo, setDemo] = useState(false);
+
+  const setCredentials = useCallback((value: Credentials) => {
+    setDemo(false);
+    setStoredCredentials(value);
+  }, []);
+
+  const startDemo = useCallback((): boolean => {
+    if (!demoKey) return false;
+    setStoredCredentials({ key: demoKey, tenant: "" });
+    setDemo(true);
+    return true;
+  }, []);
 
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(CREDENTIALS_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<Credentials>;
-        setCredentials({ key: parsed.key ?? "", tenant: parsed.tenant ?? "" });
+        setStoredCredentials({ key: parsed.key ?? "", tenant: parsed.tenant ?? "" });
         setRemember(true);
       }
     } catch {
@@ -71,12 +87,12 @@ export function useCredentials() {
   }, []);
 
   useEffect(() => {
-    if (remember && credentials.key) {
+    if (remember && credentials.key && !demo) {
       sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
     } else {
       sessionStorage.removeItem(CREDENTIALS_KEY);
     }
-  }, [credentials, remember]);
+  }, [credentials, remember, demo]);
 
-  return { credentials, setCredentials, remember, setRemember };
+  return { credentials, setCredentials, remember, setRemember, demo, startDemo };
 }

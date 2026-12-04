@@ -298,3 +298,21 @@ async def test_idle_worker_waits_for_notification_instead_of_polling(
         assert claims == 2
     finally:
         await worker.close()
+
+
+def test_eval_submission_is_denied_for_disabled_tenant(proxy: TestClient) -> None:
+    proxy.app.state.settings = proxy.app.state.settings.model_copy(
+        update={"eval_disabled_tenants": "demo"}
+    )
+    proxy.app.state.eval_jobs.enqueue = AsyncMock()
+    response = proxy.post(
+        "/v1/evals/run",
+        headers={"X-Tenant-ID": "demo"},
+        json={
+            "samples": [{"id": "1", "question": "Hello?", "answer": "Hi"}],
+            "metrics": ["answer_relevance"],
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["type"] == "permission_error"
+    proxy.app.state.eval_jobs.enqueue.assert_not_awaited()
